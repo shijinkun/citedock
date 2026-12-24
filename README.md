@@ -1,0 +1,73 @@
+# CiteDock
+
+[![API tests](https://github.com/shijinkun/citedock/actions/workflows/test.yml/badge.svg)](https://github.com/shijinkun/citedock/actions/workflows/test.yml)
+**Python 3.14 · FastAPI · SQLModel · SQLite**
+
+一个本地运行的论文待读箱。用它观察重复提交的后果。如果收藏按钮被连点两次，怎样让数据库里只留一篇论文？
+
+[三小时实操课](docs/day-01.md) · [七日路线与 40 个概念](docs/week.md) · [上游项目对照](docs/sources.md) · [并发测试](tests/test_api.py)
+
+![HTTP 实验室中，同一 DOI 的第二次提交收到 409，页面列出本轮实际请求](docs/workshop.png)
+
+## 两次请求，一条记录
+
+| 请求 | 结果 | 数据库变化 |
+| --- | --- | --- |
+| 首次 `POST /papers`，DOI 为 `10.1234/HTTP` | `201 Created`，响应头 Location 给出新地址 | 新增一条，默认未读 |
+| 改标题，再提交 `https://doi.org/10.1234/http` | `409 Conflict` | 原记录保持不变 |
+| `PATCH /papers/{id}`，发送 `{"is_read":true}` | `200 OK` | 同一篇变为已读 |
+| `DELETE /papers/{id}` 后再次查询该编号 | 删除得到 `204`，查询得到 `404` | 指定的记录已删除 |
+
+同一篇论文的两种 DOI 写法会被规范成同一个值。两个请求即使同时到达，SQLite 的唯一约束也只允许其中一次写入。应用回滚冲突的事务，返回 409。这个约束适用于当前的单人收藏箱。若支持多用户，需要重新设计用户隔离和唯一性范围。
+
+## 启动
+
+需 Python 3.14 和 Git。在 Windows PowerShell 执行以下命令。已有项目和虚拟环境时，进入项目目录，只运行最后一行。
+
+```powershell
+git clone https://github.com/shijinkun/citedock.git
+Set-Location citedock
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8765
+```
+
+<details>
+<summary>macOS / Linux</summary>
+
+```bash
+git clone https://github.com/shijinkun/citedock.git
+cd citedock
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8765
+```
+
+</details>
+
+启动后打开 [HTTP 实验室](http://127.0.0.1:8765/)，预测并发送 8 个请求。也可以用 [Swagger UI](http://127.0.0.1:8765/docs) 自己改参数，或直接访问 [健康检查](http://127.0.0.1:8765/health)。停止自己启动的服务时按 `Ctrl+C`。
+
+- **本地数据** 保存在 `citedock.db`，重启后仍在。练习会删除本轮自动创建的示例，中途刷新可能留下示例。数据库不会提交到 Git。
+- **适用范围** 仅用于单机学习，未实现登录或权限控制。请用虚构数据并保持监听地址为 `127.0.0.1`。DOI 只做常用格式检查。
+- **网络依赖** 主页的练习无需外部脚本。Swagger UI 会从 CDN 加载界面资源。
+
+## 验证行为
+
+保持服务窗口打开，在项目目录另开 PowerShell。测试会创建独立的临时数据库，也可以在未启动服务时运行。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests
+.\.venv\Scripts\python.exe -m pytest -q tests -k simultaneous
+```
+
+[GitHub Actions](.github/workflows/test.yml) 在推送到 main 和提交拉取请求时运行正式测试。第一条命令覆盖增删改查、无效输入、重复写入、分页、并发和重启持久化。第二条单独验证两个线程同时提交时的两个状态码和最终行数。
+
+[附加练习](docs/day-01.md#filter) 让列表按已读状态筛选。单独的验收脚本在起始版本会指出缺少的功能，不属于正式测试套件。
+
+## 从源码开始读
+
+1. 在 [app.py](app.py) 找到 `health` 和 `list_papers`，看路径怎样对应一个 Python 函数。
+2. 从 `create_paper` 追到 `normalize_doi` 和 `Paper.doi`，区分输入校验与数据库约束。
+3. 打开 [测试](tests/test_api.py)，找到 `test_two_simultaneous_submissions_save_once`，把每个断言翻译成一句话。
+
+项目改编了 [FastAPI 全栈模板](https://github.com/fastapi/full-stack-fastapi-template) 与 [SQLModel 官方示例](https://github.com/fastapi/sqlmodel) 的部分结构。[来源说明](docs/sources.md) 列出固定版本、改动及两份上游 MIT 许可。
