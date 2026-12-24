@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CiteDock · HTTP 实验室</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#172e36;--muted:#51656a;--paper:#fafbf8;--line:#d9e1de;--green:#006c5b;--mint:#dcf2e9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+nav,main{width:min(1080px,92vw);margin:auto}
+nav,.row,.between{display:flex;align-items:center;gap:12px}
+nav,.between{justify-content:space-between}
+nav{height:80px;border-bottom:1px solid var(--line)}
+.logo{font-size:23px;letter-spacing:-.6px}
+a{color:var(--green);text-underline-offset:4px}
+nav a{font-size:14px;text-decoration:none;font-weight:600}
+.lead{margin:40px 0 28px}
+.eyebrow,code,pre,.number,.status,.tag{font-family:Consolas,"SFMono-Regular",monospace}
+.eyebrow{font-weight:bold;color:var(--green);font-size:13px;letter-spacing:1.7px}
+h1,h2,p,pre{margin:0}
+h1{font-size:clamp(26px,4vw,37px);line-height:1.4;letter-spacing:-.8px;margin:8px 0}
+h2{font-size:19px}
+p{color:var(--muted)}
+#counter{font-size:18px;color:var(--green)}
+#progress{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:18px}
+#progress span{display:block;height:5px;border-radius:3px;background:#e0e6e2}
+#progress .done{background:var(--green)}
+#progress .now{background:#ee9d4b}
+.workspace{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{border:1px solid var(--line);border-radius:16px;background:white;padding:24px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.dark{background:#142d36;color:#eff7f4;border-color:#142d36}
+.dot{background:#7cdbbc;height:8px;width:8px;display:inline-block;border-radius:100%}
+.tag{color:var(--green);background:var(--mint);font-size:14px;font-weight:700;padding:4px 10px;border-radius:6px}
+code{font-size:17px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+#request{background:#f4f6f4;color:#29484d;padding:14px;border-radius:8px;min-height:92px}
+#choices{display:flex;gap:10px;margin-top:8px}
+button{font:inherit;cursor:pointer;color:var(--green);background:white;border:1px solid #b9ccc6;border-radius:8px;font-weight:600;padding:10px 14px}
+button:focus-visible,a:focus-visible{outline:3px solid #eaa337;outline-offset:3px}
+button:enabled:hover{filter:brightness(.94)}
+button:disabled{cursor:default;opacity:.6}
+#choices button{flex:1;padding:7px;font-family:Consolas,monospace}
+#choices button[aria-pressed=true]{background:var(--mint);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);opacity:1}
+#send{background:var(--green);color:white;border:0;margin-top:auto}
+#status{color:#8ff0ce;font-size:19px}
+#status.warn{color:#ffbf82}
+#body{color:#cde2e0;overflow:auto;max-height:245px;min-height:100px}
+#explain{border-top:1px solid #365058;color:#d5e3e3;padding-top:14px;font-size:15px;margin-top:auto}
+#next{background:#a4f4d6;color:var(--ink);border:0}
+.log{margin:28px 0 56px}
+#history{margin:10px 0;padding:0;list-style:none}
+#history li{border-top:1px solid var(--line);font-size:14px;padding:9px 0;display:flex;justify-content:space-between;gap:8px}
+#history li code{font-size:14px}
+#history li span{white-space:nowrap}
+small{color:var(--muted)}
+[hidden]{display:none!important}
+@media(max-width:720px){.workspace{grid-template-columns:1fr;gap:14px}nav{height:66px}.lead{margin:26px 0 18px}.panel{padding:18px;gap:12px}.logo{font-size:20px}#body{min-height:54px}#request{min-height:54px}.eyebrow{font-size:12px}}
+</style>
+</head>
+<body>
+<nav>
+  <strong class="logo row"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#006c5b"/><path d="M9 7h14v19l-7-4-7 4z" fill="#c2f8e4"/><path d="M12 12h8m-8 4h5" stroke="#006c5b" stroke-width="2"/></svg>CiteDock</strong>
+  <a href="/docs" target="_blank" rel="noopener">API 文档 ↗</a>
+</nav>
+<main>
+  <div class="lead">
+    <div class="between"><div class="eyebrow">DAY 01 &nbsp; / &nbsp; HTTP 实验室</div><strong id="counter" class="number"></strong></div>
+    <h1 id="task"></h1>
+    <p id="prompt"></p>
+    <div id="progress" aria-hidden="true"></div>
+  </div>
+  <div class="workspace">
+    <section class="panel">
+      <h2>客户端发出的请求</h2>
+      <div class="row"><span class="tag" id="method"></span><code id="url"></code></div>
+      <pre id="request"></pre>
+      <div><strong>预判响应状态码</strong><div id="choices" role="group" aria-label="预判响应状态码"></div></div>
+      <button id="send" disabled>发送请求 →</button>
+    </section>
+    <section class="panel dark" id="result" aria-live="polite">
+      <div class="between"><h2>服务端返回的响应</h2><span class="dot"></span></div>
+      <div class="status" id="status"></div>
+      <pre id="body"></pre>
+      <p id="explain"></p>
+      <button id="next" hidden>下一步 →</button>
+    </section>
+  </div>
+  <section class="log">
+    <div class="between"><h2>本轮请求记录</h2><small id="score"></small></div>
+    <ol id="history"></ol>
+    <small>这里会读写本机 SQLite 数据库。练习只修改本轮新建的示例，做到第 7 步会将它删除。刷新页面会重新计分。</small>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const sample = {title: '第一次 HTTP 实验', doi: '10.1234/lab-' + Date.now().toString(36)};
+let id, index = 0, guess, correct = 0;
+const steps = [
+  ['先看看书架上有什么', 'GET 表示读取。只要书架存在，即使上面一本书也没有，查询也能成功吗？',
+   'GET', '/papers', null, [200, 404, 500], 200,
+   '列表查询成功。方括号表示一个数组，空数组 [] 表示这里暂时没有记录。默认只显示最近 20 条。'],
+  ['按编号找一本不存在的书', '本项目的论文编号从 1 开始。改为查编号 0，想想它和空书架有什么区别。',
+   'GET', '/papers/0', null, [200, 404, 500], 404,
+   '服务已经收到请求，但找不到编号 0。空集合仍然存在，指定的这条记录却不存在。'],
+  ['收藏一篇论文', 'POST 提交新数据。下面的 JSON 含有标题和虚构的论文标识符 DOI。哪个状态码专门表示创建成功？',
+   'POST', '/papers', sample, [201, 404, 409], 201,
+   '创建成功。id 由数据库分配，is_read 为 false 表示未读。记住这个编号，稍后还会用到。'],
+  ['再提交一次会怎样？', '同一个 DOI 只能收藏一次。现在把刚才的请求原样再发一遍。',
+   'POST', '/papers', sample, [201, 409, 500], 409,
+   '这次写入与现有记录冲突。数据库的唯一约束拦住了第二次写入，原来的记录仍然存在。'],
+  ['试一次不完整的请求', '这次遗漏了必填的 title。服务会在准备写入数据库之前检查输入。',
+   'POST', '/papers', {doi: sample.doi + '-new'}, [201, 409, 422], 422,
+   '请求体校验未通过。找一找响应中的 loc，它指向缺少的字段。补齐标题才可能创建成功。'],
+  ['把刚才的论文标记为已读', 'PATCH 用来改动部分字段。观察这次请求的路径，编号来自第 3 步。',
+   'PATCH', '/papers/{id}', {is_read: true}, [200, 201, 404], 200,
+   '原编号没有变化，is_read 变成了 true。重复设置为 true，最终状态也会是已读。'],
+  ['删除本轮的示例', 'DELETE 会删除你在第 3 步创建的记录。本接口约定成功后不返回响应体。',
+   'DELETE', '/papers/{id}', null, [201, 204, 404], 204,
+   '删除成功。204 表示服务已完成操作，没有响应体。接下来再读一次相同编号。'],
+  ['确认它真的消失了', '再次查询刚才删除的记录。想一想第 1 步和第 2 步，哪一个更接近这次查询？',
+   'GET', '/papers/{id}', null, [200, 204, 404], 404,
+   '查不到刚删除的记录，结果与预期一致。回看下面的轨迹，试着讲清 404、409 和 422 各有什么不同。']
+];
+function showStep() {
+  const [task,prompt,method,path,data,options] = steps[index];
+  $('task').textContent = task;
+  $('prompt').textContent = prompt;
+  $('counter').textContent = '0' + (index+1) + ' / 08';
+  $('progress').replaceChildren(...steps.map((_,n)=>{
+    const item = document.createElement('span');
+    item.className = n < index ? 'done' : n === index ? 'now' : '';
+    return item;
+  }));
+  $('method').textContent = method;
+  $('url').textContent = path.replace('{id}',id);
+  $('request').textContent = data ? JSON.stringify(data,null,2) : '这条请求没有请求体';
+  $('choices').replaceChildren(...options.map(code=>{
+    const option = document.createElement('button');
+    option.textContent = code;
+    option.setAttribute('aria-pressed','false');
+    option.onclick = () => {
+      guess = code;
+      for(const button of $('choices').children) button.setAttribute('aria-pressed',String(button===option));
+      $('send').disabled = false;
+    };
+    return option;
+  }));
+  $('send').disabled = true;
+  $('send').textContent = '发送请求 →';
+  $('next').hidden = true;
+  $('status').className = 'status';
+  $('status').textContent = '等待发送';
+  $('body').textContent = '选一个状态码，再点击「发送请求」。';
+  $('explain').textContent = '先猜再试。即使猜错，也能看到本机服务实际返回的数据。';
+}
+$('send').onclick = async () => {
+  const [,,method,,data,,expected,explanation] = steps[index];
+  const path = $('url').textContent;
+  $('send').disabled = true;
+  for(const button of $('choices').children) button.disabled = true;
+  $('status').textContent = '请求中…';
+  try {
+    const opts = {method,cache:'no-store'};
+    if(data) {
+      opts.headers = {'Content-Type':'application/json'};
+      opts.body = JSON.stringify(data);
+    }
+    const response = await fetch(path,opts);
+    const value = response.status === 204 ? null : await response.json();
+    $('status').textContent = response.status + ' ' + response.statusText;
+    $('status').classList.toggle('warn',response.status>=400);
+    $('body').textContent = value===null ? '（没有响应体）' : JSON.stringify(value,null,2);
+    const item = document.createElement('li');
+    const label = document.createElement('code');
+    label.textContent = method + ' ' + path;
+    const codes = document.createElement('span');
+    codes.textContent = '预判 ' + guess + ' · 实际 ' + response.status;
+    item.append(label,codes);
+    $('history').append(item);
+    if(response.status!==expected) {
+      $('explain').textContent = '实际状态与这一步的设定不一致，可能有其他窗口改了数据。请对照响应和请求记录，刷新页面可重新开始。';
+      return;
+    }
+    if(index===2) id = value.id;
+    if(guess===response.status) correct++;
+    $('explain').textContent = (guess===response.status ? '猜对了。' : '你选了 ' + guess + '。') + explanation;
+    $('score').textContent = '预判正确 ' + correct + ' / ' + (index+1);
+    $('progress').children[index].className = 'done';
+    $('send').textContent = '请求已发送';
+    $('next').hidden = false;
+    if(index+1===steps.length) $('next').textContent = '再练一轮 ↻';
+  } catch {
+    $('status').textContent = '未能读取响应';
+    $('explain').textContent = '请检查本地服务是否还在运行，恢复后再刷新页面。';
+  }
+  if(window.innerWidth<=720) $('result').scrollIntoView({block:'nearest'});
+};
+$('next').onclick = () => {
+  if(++index===steps.length) return location.reload();
+  showStep();
+  window.scrollTo(0,0);
+};
+showStep();
+</script>
+</body>
+</html>

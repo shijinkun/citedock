@@ -1,0 +1,100 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import create_app
+
+PAPER = {"title": "Learning HTTP", "doi": "10.1234/http"}
+
+
+@pytest.fixture
+def db_url(tmp_path):
+    # 每个测试独占一个临时数据库，不会碰到自己的收藏。
+    return f"sqlite:///{tmp_path / 'case.db'}"
+
+
+@pytest.fixture
+def client(db_url):
+    with TestClient(create_app(db_url)) as api:
+        yield api
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_reading_lifecycle(client):
+    assert client.get("/papers").json() == []
+    created = client.post("/papers", json=PAPER)
+    assert created.status_code == 201
+    paper = created.json()
+    assert paper == {**PAPER, "id": paper["id"], "is_read": False}
+    path = f"/papers/{paper['id']}"
+    assert created.headers["location"] == path
+    assert client.get(path).json() == paper
+
+    updated = client.patch(path, json={"is_read": True})
+    assert updated.status_code == 200
+    assert updated.json() == {**paper, "is_read": True}
+    assert client.get("/papers").json() == [updated.json()]
+
+    deleted = client.delete(path)
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert client.get(path).status_code == 404
+    assert client.patch(path, json={"is_read": False}).status_code == 404
+    assert client.delete(path).status_code == 404
+
+
+def test_normalized_doi_prevents_duplicates(client):
+    raw = {"title": "  Learning HTTP  ", "doi": " https://doi.org/10.1234/HTTP "}
+    created = client.post("/papers", json=raw)
+    assert created.status_code == 201
+    assert created.json()["title"] == PAPER["title"]
+    assert created.json()["doi"] == PAPER["doi"]
+    assert client.post("/papers", json={**PAPER, "title": "Other title"}).status_code == 409
+    assert client.get("/papers").json() == [created.json()]
+
+
+@pytest.mark.parametrize("payload", [
+    {**PAPER, "title": "   "}, {**PAPER, "doi": "oops"}, {"title": "HTTP"}, {"doi": PAPER["doi"]},
+])
+def test_invalid_paper_is_not_saved(client, payload):
+    assert client.post("/papers", json=payload).status_code == 422
+    assert client.get("/papers").json() == []
+
+
+def test_pagination(client):
+    for suffix in ("one", "two"):
+        assert client.post("/papers", json={**PAPER, "doi": f"10.1234/{suffix}"}).status_code == 201
+    papers = client.get("/papers").json()
+    assert len(papers) == 2
+    assert client.get("/papers?limit=1").json() == papers[:1]
+    assert client.get("/papers?offset=1&limit=1").json() == papers[1:]
+    for limit in (0, 101):
+        assert client.get(f"/papers?limit={limit}").status_code == 422
+
+
+def test_two_simultaneous_submissions_save_once(client):
+    start = Barrier(2, timeout=5)
+
+    def submit():
+        start.wait()  # 两个线程准备好后一起发请求。
+        return client.post("/papers", json=PAPER).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(submit) for _ in range(2)]
+        assert sorted(request.result() for request in requests) == [201, 409]
+    assert len(client.get("/papers").json()) == 1
+
+
+def test_papers_survive_restart(db_url):
+    with TestClient(create_app(db_url)) as first:
+        saved = first.post("/papers", json=PAPER)
+        assert saved.status_code == 201
+    with TestClient(create_app(db_url)) as second:
+        assert second.get("/papers").json() == [saved.json()]
