@@ -27,6 +27,16 @@ def test_health(client):
     assert response.json() == {"status": "ok"}
 
 
+def test_info(client):
+    response = client.get("/info")
+    assert response.status_code == 200
+    assert response.json() == {
+        "name": "CiteDock",
+        "version": "1.0",
+        "author": "shijinkun",
+    }
+
+
 def test_reading_lifecycle(client):
     assert client.get("/papers").json() == []
     created = client.post("/papers", json=PAPER)

@@ -60,7 +60,7 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
         finally:
             engine.dispose()
 
-    app = FastAPI(title="CiteDock", lifespan=lifespan)
+    app = FastAPI(title="CiteDock", version="1.0", lifespan=lifespan)
 
     def get_session():
         with Session(engine) as session:
@@ -75,6 +75,15 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
     @app.get("/health")
     def health():
         return {"status": "ok"}
+
+    @app.get("/info")
+    def info():
+        print("info check")
+        return {
+            "name": app.title,
+            "version": app.version,
+            "author": "shijinkun",
+        }
 
     @app.get("/papers", response_model=list[PaperPublic])
     def list_papers(
