@@ -37,6 +37,14 @@ def test_info(client):
     }
 
 
+@pytest.mark.parametrize("name", ["xiaoming", "小明", "123"])
+def test_hello(client, name, capsys):
+    response = client.get(f"/hello/{name}")
+    assert response.status_code == 200
+    assert response.json() == {"message": f"你好，{name}"}
+    assert capsys.readouterr().out.strip() == name
+
+
 def test_reading_lifecycle(client):
     assert client.get("/papers").json() == []
     created = client.post("/papers", json=PAPER)

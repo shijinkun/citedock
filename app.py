@@ -85,6 +85,11 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
             "author": "shijinkun",
         }
 
+    @app.get("/hello/{name}")
+    def hello(name: str):
+        print(name)
+        return {"message": f"你好，{name}"}
+
     @app.get("/papers", response_model=list[PaperPublic])
     def list_papers(
         session: SessionDep,
