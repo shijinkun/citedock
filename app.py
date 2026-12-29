@@ -91,7 +91,10 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
         return {"message": f"你好，{name}"}
 
     @app.get("/pagination")
-    def pagination(page: int = 1, size: int = 10):
+    def pagination(
+        page: int = Query(default=1, ge=1),
+        size: int = Query(default=10, ge=1, le=100),
+    ):
         offset = (page - 1) * size
         print("执行成功")
         return {"page": page, "size": size, "offset": offset}

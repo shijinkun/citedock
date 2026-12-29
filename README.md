@@ -51,7 +51,9 @@ python3.14 -m venv .venv
 
 试试 [GET /hello/xiaoming](http://127.0.0.1:8765/hello/xiaoming)，再把地址末尾的 `xiaoming` 换成 `123`。路径参数 `name` 的类型为 `str`，数字也会被当成文字。练习用的名字会出现在地址和服务端终端里，请用虚构昵称。
 
-用 [GET /pagination?page=3&size=10](http://127.0.0.1:8765/pagination?page=3&size=10) 计算分页偏移量。第 3 页前面有 2 页，每页 10 条，所以要跳过 20 条。这个练习只做整数计算，暂未限制参数范围。实际取数用 [GET /papers?offset=20&limit=10](http://127.0.0.1:8765/papers?offset=20&limit=10)，不足 21 条时会得到空数组。
+用 [GET /pagination?page=3&size=10](http://127.0.0.1:8765/pagination?page=3&size=10) 计算分页偏移量。第 3 页前面有 2 页，每页 10 条，所以要跳过 20 条。实际取数用 [GET /papers?offset=20&limit=10](http://127.0.0.1:8765/papers?offset=20&limit=10)，不足 21 条时会得到空数组。
+
+分页计算默认从第 1 页开始，每页 10 条。`page` 必须是正整数，`size` 必须是 1 到 100 之间的整数，包含两端。试试 [page=0](http://127.0.0.1:8765/pagination?page=0)，观察 FastAPI 在计算前返回的 422 响应。错误中的 `loc` 指出哪个参数需要修改。
 
 - **本地数据** 保存在 `citedock.db`，重启后仍在。练习会删除本轮自动创建的示例，中途刷新可能留下示例。数据库不会提交到 Git。
 - **适用范围** 仅用于单机学习，未实现登录或权限控制。请用虚构数据并保持监听地址为 `127.0.0.1`。DOI 只做常用格式检查。
