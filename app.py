@@ -99,6 +99,20 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
         print("执行成功")
         return {"page": page, "size": size, "offset": offset}
 
+    @app.get("/search")
+    def search(
+        keyword: str,
+        page: int = Query(default=1, ge=1),
+        size: int = Query(default=20, ge=1, le=50),
+    ):
+        offset = (page - 1) * size
+        return {
+            "keyword": keyword,
+            "page": page,
+            "size": size,
+            "offset": offset,
+        }
+
     @app.get("/papers", response_model=list[PaperPublic])
     def list_papers(
         session: SessionDep,

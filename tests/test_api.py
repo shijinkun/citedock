@@ -73,6 +73,35 @@ def test_pagination_rejects_invalid_parameters(client, field, value):
     assert response.json()["detail"][0]["loc"] == ["query", field]
 
 
+@pytest.mark.parametrize("params, page, size, offset", [
+    ({"keyword": "材料科学"}, 1, 20, 0),
+    ({"keyword": "AI", "page": 2, "size": 20}, 2, 20, 20),
+    ({"keyword": "AI", "page": 3, "size": 1}, 3, 1, 2),
+    ({"keyword": "AI", "page": 3, "size": 50}, 3, 50, 100),
+])
+def test_search_parameters(client, params, page, size, offset):
+    response = client.get("/search", params=params)
+    assert response.status_code == 200
+    assert response.json() == {
+        "keyword": params["keyword"],
+        "page": page,
+        "size": size,
+        "offset": offset,
+    }
+
+
+@pytest.mark.parametrize("params, field", [
+    ({}, "keyword"),
+    ({"keyword": "AI", "page": 0}, "page"),
+    ({"keyword": "AI", "size": 0}, "size"),
+    ({"keyword": "AI", "size": 51}, "size"),
+])
+def test_search_rejects_invalid_parameters(client, params, field):
+    response = client.get("/search", params=params)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", field]
+
+
 def test_reading_lifecycle(client):
     assert client.get("/papers").json() == []
     created = client.post("/papers", json=PAPER)
