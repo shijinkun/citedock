@@ -45,6 +45,24 @@ def test_hello(client, name, capsys):
     assert capsys.readouterr().out.strip() == name
 
 
+@pytest.mark.parametrize("query, page, size, offset", [
+    ("", 1, 10, 0),
+    ("?page=3&size=10", 3, 10, 20),
+    ("?page=2", 2, 10, 10),
+    ("?size=5&page=4", 4, 5, 15),
+])
+def test_pagination_calculator(client, query, page, size, offset):
+    response = client.get("/pagination" + query)
+    assert response.status_code == 200
+    assert response.json() == {"page": page, "size": size, "offset": offset}
+
+
+def test_pagination_rejects_non_integer_page(client):
+    response = client.get("/pagination?page=abc")
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "page"]
+
+
 def test_reading_lifecycle(client):
     assert client.get("/papers").json() == []
     created = client.post("/papers", json=PAPER)
