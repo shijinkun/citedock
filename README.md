@@ -55,11 +55,31 @@ python3.14 -m venv .venv
 
 分页计算默认从第 1 页开始，每页 10 条。`page` 必须是正整数，`size` 必须是 1 到 100 之间的整数，包含两端。试试 [page=0](http://127.0.0.1:8765/pagination?page=0)，观察 FastAPI 在计算前返回的 422 响应。错误中的 `loc` 指出哪个参数需要修改。
 
-用 [GET /search?keyword=AI&page=2&size=20](http://127.0.0.1:8765/search?keyword=AI&page=2&size=20) 练习搜索参数校验。必须提供 `keyword`，`page` 从 1 开始，`size` 允许 1 到 50，默认每页 20 条。接口只返回参数和偏移量，尚未查询论文表。试试[省略关键词](http://127.0.0.1:8765/search?page=2)，查看 422 响应中的 `loc`。
+用 [GET /search?keyword=AI](http://127.0.0.1:8765/search?keyword=AI) 搜索本地收藏的论文标题。关键词必填，不能全为空白。`%` 和 `_` 也按普通字符匹配。`page` 从 1 开始，`size` 允许 1 到 50，默认每页 20 条。返回的 `items` 按编号降序排列，没有匹配结果时为 `[]`。
 
 - **本地数据** 保存在 `citedock.db`，重启后仍在。练习会删除本轮自动创建的示例，中途刷新可能留下示例。数据库不会提交到 Git。
 - **适用范围** 仅用于单机学习，未实现登录或权限控制。请用虚构数据并保持监听地址为 `127.0.0.1`。DOI 只做常用格式检查。
 - **网络依赖** 主页的练习无需外部脚本。Swagger UI 会从 CDN 加载界面资源。
+
+## 用五篇示例论文练习 SQL 分页
+
+在项目目录另开一个 PowerShell 窗口，运行以下命令。[演示服务](practice/search_demo.py) 使用端口 8766 和独立的临时数据库，按 `Ctrl+C` 退出后清除示例。原来 8765 上的收藏不受影响。
+
+```powershell
+.\.venv\Scripts\python.exe -m practice.search_demo
+```
+
+打开 [全部五篇论文](http://127.0.0.1:8766/papers)。搜索 `AI` 时，编号 4 的《数据库入门》会被过滤。按 `id DESC` 排序后，剩下 5、3、2、1。每页两条，依次查看[第 1 页](http://127.0.0.1:8766/search?keyword=AI&page=1&size=2)、[第 2 页](http://127.0.0.1:8766/search?keyword=AI&page=2&size=2)和[第 3 页](http://127.0.0.1:8766/search?keyword=AI&page=3&size=2)的 `items`。
+
+第二页的查询可以用下面的 SQL 理解。将 `DESC` 改成 `ASC`，想想跳过前两条后会剩下哪些编号。
+
+```sql
+SELECT id, title
+FROM paper
+WHERE title LIKE '%AI%'
+ORDER BY id DESC
+LIMIT 2 OFFSET 2;
+```
 
 ## 验证行为
 

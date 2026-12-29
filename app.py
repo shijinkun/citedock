@@ -49,6 +49,14 @@ class PaperPublic(SQLModel):
     is_read: bool
 
 
+class SearchPage(BaseModel):
+    keyword: str
+    page: int
+    size: int
+    offset: int
+    items: list[PaperPublic]
+
+
 def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
     engine = create_engine(db_url, connect_args={"check_same_thread": False})
 
@@ -99,18 +107,27 @@ def create_app(db_url: str = f"sqlite:///{ROOT / 'citedock.db'}") -> FastAPI:
         print("执行成功")
         return {"page": page, "size": size, "offset": offset}
 
-    @app.get("/search")
+    @app.get("/search", response_model=SearchPage)
     def search(
-        keyword: str,
+        session: SessionDep,
+        keyword: str = Query(pattern=r"\S"),
         page: int = Query(default=1, ge=1),
         size: int = Query(default=20, ge=1, le=50),
     ):
         offset = (page - 1) * size
+        query = (
+            select(Paper)
+            .where(Paper.title.contains(keyword, autoescape=True))
+            .order_by(Paper.id.desc())
+            .offset(offset)
+            .limit(size)
+        )
         return {
             "keyword": keyword,
             "page": page,
             "size": size,
             "offset": offset,
+            "items": session.exec(query).all(),
         }
 
     @app.get("/papers", response_model=list[PaperPublic])

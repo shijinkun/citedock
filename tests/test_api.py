@@ -87,11 +87,39 @@ def test_search_parameters(client, params, page, size, offset):
         "page": page,
         "size": size,
         "offset": offset,
+        "items": [],
     }
+
+
+def test_search_filters_titles_before_pagination(client):
+    titles = ["AI 与材料", "AI 与能源", "AI 与医学", "数据库入门", "AI 与教育"]
+    for number, title in enumerate(titles, start=1):
+        # DOI 都含 ai，只有标题匹配的论文才应出现在结果中。
+        data = {"title": title, "doi": f"10.1234/ai-{number}"}
+        assert client.post("/papers", json=data).status_code == 201
+
+    for page, ids in [(1, [5, 3]), (2, [2, 1]), (3, [])]:
+        response = client.get("/search", params={"keyword": "AI", "page": page, "size": 2})
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()["items"]] == ids
+
+    matches = client.get("/search", params={"keyword": "能源"}).json()["items"]
+    assert [item["title"] for item in matches] == ["AI 与能源"]
+
+
+@pytest.mark.parametrize("keyword", ["%", "_"])
+def test_search_treats_wildcards_as_text(client, keyword):
+    data = {"title": f"符号 {keyword} 的用法", "doi": "10.1234/symbol"}
+    assert client.post("/papers", json=data).status_code == 201
+    assert client.post("/papers", json=PAPER).status_code == 201
+    results = client.get("/search", params={"keyword": keyword}).json()["items"]
+    assert [item["title"] for item in results] == [data["title"]]
 
 
 @pytest.mark.parametrize("params, field", [
     ({}, "keyword"),
+    ({"keyword": ""}, "keyword"),
+    ({"keyword": "   "}, "keyword"),
     ({"keyword": "AI", "page": 0}, "page"),
     ({"keyword": "AI", "size": 0}, "size"),
     ({"keyword": "AI", "size": 51}, "size"),
